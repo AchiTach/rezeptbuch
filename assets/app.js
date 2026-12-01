@@ -141,8 +141,8 @@ function render(){
   const favFilter=$('#favoriteFilter');
   if(favFilter){favFilter.classList.toggle('active',favoriteOnly);favFilter.innerHTML=(favoriteOnly?'★':'☆')+' <span>Favoriten</span>';favFilter.setAttribute('aria-pressed',String(favoriteOnly))}
   $('#recipeGrid').innerHTML=rows.map(card).join('');
-  $('.recipe-card').forEach(c=>c.onclick=()=>openDetail(c.dataset.id));
-  $('[data-favorite]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();toggleFavorite(b.dataset.favorite)});
+  $$('.recipe-card').forEach(c=>c.onclick=()=>openDetail(c.dataset.id));
+  $$('[data-favorite]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();toggleFavorite(b.dataset.favorite)});
   $('#emptyState').classList.toggle('hidden',rows.length>0);
   if(favoriteOnly&&rows.length===0){$('#emptyTitle').textContent='Noch keine Favoriten';$('#emptyText').textContent='Markiere ein Rezept mit dem Stern, dann erscheint es hier.'}
   else if(!recipes.length){$('#emptyTitle').textContent='Noch keine Rezepte';$('#emptyText').textContent='Sobald das erste Rezept gespeichert ist, erscheint es hier automatisch.'}
