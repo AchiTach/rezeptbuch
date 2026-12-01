@@ -24,16 +24,54 @@ function dishNickname(title){
   const words=String(title).normalize('NFC').match(/[\p{L}\p{N}]+/gu)||[];
   return words.filter(w=>!/^(mit|und|in|an|auf|der|die|das|nach|für|einfach|schnell|mit)$/i.test(w)).slice(0,2).map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join('').slice(0,26)||'Gerichte';
 }
+const dishJokes={
+  Kritharaki:['KritharakiStattTherapie','KritharakiIstMeinKraftstoff','KritharakiImBlut'],
+  Udon:['UdonKnowMe','UdonStattDone','UdonIstMeinSushi'],
+  MieNudel:['MieMyselfAndI','MieNudelnMeineReligion','MieNudelNiemalsSatt'],
+  FriedRice:['ReisReisBaby','FriedRiceAndChill','ReisIstHeiss'],
+  Burrito:['BurritoBinIch','BurritoStattBeziehung','EingewickeltSeitGeburt'],
+  Bauernsalat:['FetaStattDrama','SalatMitGriechischemPass','FetaIstMeinVater'],
+  Moussaka:['MoussakaMatata','MoussakaStattMuckibude','MoussakaMeinSchicksal'],
+  ButterChicken:['ButterBeiDieHähnchen','ButterChickenStattButterbrot','ChickenInButterGebadet'],
+  Tortellini:['TortelliniUndTschüss','TortelliniStattTermin','TortelliniImDauereinsatz'],
+  Rigatoni:['RigatoniMontana','RigatoniRomantik','RigatoniStattRealityTV'],
+  Spaghetti:['Spaghettification','SpaghettiStattSmalltalk','SpaghettiImBlutkreislauf'],
+  Gnocchi:['GnocchiGnocchiWerIstDa','GnocchiOhneGewissen','GnocchiToMyHeart'],
+  Schupfnudel:['SchupfMichNicht','SchupfnudelStattHantel','SchupfnudelMitAnsage'],
+  Käsespätzle:['SpätzleDichNichtAn','KäseIstMeinKompass','SpätzleStattSparplan'],
+  Spätzle:['SpätzleDichNichtAn','SpätzleStattStress','SpätzleSindMeinSport'],
+  Maultaschen:['HaltDieMaultasche','MaultaschenStattMaultrommel','MaultaschenMitMacht'],
+  Gyros:['GyrosMitAlles','GyrosStattGym','GyroskopAußerKontrolle'],
+  Souvlaki:['SouvlakiStattSmalltalk','SouvlakiIstMeinSpießgebiet','SouvlakiUndSeelenfrieden'],
+  ChiliConCarne:['ChiliConChaos','ChiliConKater','ChiliConCarnegie'],
+  ChiliSinCarne:['ChiliSinDrama','ChiliSinSchlaf','ChiliSinKontrolle'],
+  ChopSuey:['ChopSueyUndTschüss','ChopSueyStattYoga','ChopSueyBisZumUmfallen'],
+  Curry:['CurryOnMyWaywardSon','CurryStattKummer','CurryWurstWarGestern'],
+  Waffel:['EinenAnDerWaffel','WaffelStattWaffen','WaffelMitAnsage'],
+  SmashedPotatoes:['KartoffelnMitAggression','SmashedButNotDrunk','KartoffelKampfkunst'],
+  FetaPasta:['FetaKomplettEskaliert','FetaStattFitness','FetaUndFertig'],
+  Bolo:['BoloMitAlles','BoloStattBüro','BoloBisDerTopfGlüht'],
+  Pasta:['HastaLaPasta','PastaStattProbleme','PastaLaVistaBaby'],
+  Kartoffel:['KartoffelMitMigrationshintergrund','KartoffelStattKarriere','KartoffelKonfetti'],
+  Reis:['ReisReisBaby','ReisStattRente','ReisMitReis'],
+  Hähnchen:['HähnchenStattHanteln','ChickenOhneChill','HähnchenMitAnsage'],
+  Hackfleisch:['HackTheSystem','HackStattHektik','HackfleischHochstapler'],
+  Auflauf:['AuflaufStattAufstand','AuflaufAusVersehen','AuflaufAufLebenszeit'],
+  Salat:['SalatStattSkandal','SalatIstAuchNurDeko','SalatMitCharakter']
+};
 function chefTag(name,rows,allTime){
   const own=rows.filter(r=>r.cooked_by===name);
-  if(!own.length)return {tag:allTime?'#NochKeinSignatureDish':'#HeuteBleibtDieKücheKalt',detail:'Noch keine gekochten Gerichte'};
+  if(!own.length)return {tag:allTime?'#HerdNochOriginalverpackt':'#KochlöffelImZeugenprogramm',detail:'Noch keine gekochten Gerichte'};
   const ranked=rank(own);
   const known=ranked.filter(r=>recipes.has(r.id));
-  if(!known.length)return {tag:'#GeheimrezeptCrew',detail:'Keine Rezeptnamen verfügbar'};
+  if(!known.length)return {tag:'#GeheimrezeptDesJahrhunderts',detail:'Keine Rezeptnamen verfügbar'};
   const top=known[0], tied=known.filter(r=>r.count===top.count);
-  const dish=dishNickname(top.title),score=chefScores(rows).find(s=>s.name===name);
-  const suffix=top.count>=5?'Dauerschleife':top.count>=3?'Suchti':top.count>=2?'Fanclub':score?.place===1?'Champion':'Crew';
-  return {tag:'#'+(allTime?'AllTime':'')+dish+suffix,detail:(tied.length>1?'Geteilter Favorit: ':'')+top.title+' · '+top.count+'×'};
+  const dish=dishNickname(top.title);
+  const variants=dishJokes[dish]||[dish+'StattTherapie',dish+'MitAnsage',dish+'BisDerTopfGlüht'];
+  const variant=top.count>=5?2:allTime||top.count>=2?1:0;
+  let joke=variants[variant];
+  if(tied.length>1&&top.count===1&&allTime)joke=variants[0];
+  return {tag:'#'+joke,detail:(tied.length>1?'Geteilter Favorit: ':'')+top.title+' · '+top.count+'×'};
 }
 function chefTags(name,period,month){
   const tag=(label,value)=>'<span class="chef-tag" title="'+esc(value.detail)+'"><span class="chef-tag-label">'+esc(label)+'</span> '+esc(value.tag)+'<small class="chef-tag-label">'+esc(value.detail)+'</small></span>';
