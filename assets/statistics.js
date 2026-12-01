@@ -2,7 +2,24 @@ const SUPABASE_URL='https://gbdtasehhuhdlpyvsxzj.supabase.co';
 const SUPABASE_KEY='sb_publishable_CjjqswWEA-V_XlT5mGLuZQ_jKnKe_OG';
 const $=s=>document.querySelector(s);
 const people=['Achi','Maria','Christos'];
-const hashtags={Achi:'#WokUndRoll',Maria:'#QueenOfCuisine',Christos:'#LordOfTheGrill'};
+function chefScores(rows){
+  const scores=people.map(name=>({name,count:rows.filter(r=>r.cooked_by===name).length})).sort((a,b)=>b.count-a.count||people.indexOf(a.name)-people.indexOf(b.name));
+  let prev=null,place=0;
+  scores.forEach((s,i)=>{if(s.count!==prev)place=i+1;prev=s.count;s.place=place});
+  return scores;
+}
+function chefTag(name,rows,allTime){
+  const scores=chefScores(rows),s=scores.find(x=>x.name===name);
+  if(!s||s.count===0)return allTime?'#HerdNochJungfräulich':'#HerdImUrlaub';
+  const tied=scores.filter(x=>x.count===s.count).length>1;
+  if(s.place===1)return allTime?(tied?'#GeteilterAllTimeThron':'#AllTimeKüchenLegende'):(tied?'#GeteilterKochthron':'#MonatsMVP');
+  if(s.place===2)return allTime?'#EwigerThronjäger':'#KochlöffelVerfolger';
+  return allTime?'#ComebackAmHerd':'#AufholjagdAmHerd';
+}
+function chefTags(name,period,month){
+  const tag=(label,value)=>'<span class="chef-tag"><span class="chef-tag-label">'+esc(label)+'</span> '+esc(value)+'</span>';
+  return (month==='all'?'':tag(monthLabel(month),chefTag(name,period,false)))+tag('All-Time',chefTag(name,cooks,true));
+}
 let cooks=[], recipes=new Map();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const monthOf=d=>{const x=new Date(d);if(!d||!Number.isFinite(x.getTime()))return '';return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit'}).format(x)};
@@ -33,16 +50,15 @@ function render(){
   const m=$('#month').value,p=$('#person').value;
   const period=cooks.filter(r=>m==='all'||monthOf(r.cooked_at)===m);
   const selected=period.filter(r=>p==='all'||r.cooked_by===p);
-  const score=people.map(name=>({name,count:period.filter(r=>r.cooked_by===name).length})).sort((a,b)=>b.count-a.count||people.indexOf(a.name)-people.indexOf(b.name));
-  let prev=null,place=0;score.forEach((s,i)=>{if(s.count!==prev)place=i+1;prev=s.count;s.place=place});
+  const score=chefScores(period);
   $('#periodLabel').textContent=m==='all'?'Gesamte Kochhistorie':monthLabel(m);
-  $('#podium').innerHTML=period.some(r=>people.includes(r.cooked_by))?[score[1],score[0],score[2]].map((s,i)=>'<div class="podium-slot slot-'+i+'"><div class="chef-emoji">'+(s.place===1?'👑':s.place===2?'🥈':'🥉')+'</div><strong>'+esc(s.name)+'</strong><span class="chef-tag">'+esc(hashtags[s.name])+'</span><span>'+s.count+'× gekocht</span><div class="podium-block"><b>'+s.place+'</b></div></div>').join(''):'<p class="stat-empty">Noch kein Sieger – der Herd wartet!</p>';
+  $('#podium').innerHTML=period.some(r=>people.includes(r.cooked_by))?[score[1],score[0],score[2]].map((s,i)=>'<div class="podium-slot slot-'+i+'"><div class="chef-emoji">'+(s.place===1?'👑':s.place===2?'🥈':'🥉')+'</div><strong>'+esc(s.name)+'</strong>'+chefTags(s.name,period,m)+'<span>'+s.count+'× gekocht</span><div class="podium-block"><b>'+s.place+'</b></div></div>').join(''):'<p class="stat-empty">Noch kein Sieger – der Herd wartet!</p>';
   $('#total').textContent=selected.length;
   $('#unique').textContent=new Set(selected.map(r=>r.recipe_id)).size;
   $('#top').textContent=rank(selected)[0]?.title||'–';
   $('#mainTitle').textContent=(p==='all'?'Alle Köche':p)+' · '+(m==='all'?'Gesamt':monthLabel(m));
-  $('#mainRanking').innerHTML=ranking(selected);
-  $('#individual').innerHTML=people.map(name=>'<section class="stat-panel"><h3>'+esc(name)+'</h3><span class="chef-tag">'+esc(hashtags[name])+'</span><p class="muted">'+period.filter(r=>r.cooked_by===name).length+' Kochvorgänge</p>'+ranking(period.filter(r=>r.cooked_by===name))+'</section>').join('');
+  $('#mainRanking').innerHTML=(p==='all'?'':'<div class="selected-chef-tags">'+chefTags(p,period,m)+'</div>')+ranking(selected);
+  $('#individual').innerHTML=people.map(name=>'<section class="stat-panel"><h3>'+esc(name)+'</h3>'+chefTags(name,period,m)+'<p class="muted">'+period.filter(r=>r.cooked_by===name).length+' Kochvorgänge</p>'+ranking(period.filter(r=>r.cooked_by===name))+'</section>').join('');
   const months=[...new Set(cooks.map(r=>monthOf(r.cooked_at)).filter(Boolean))].sort().reverse();
   $('#monthly').innerHTML=months.length?'<div class="stat-table-wrap"><table class="stat-table"><thead><tr><th>Monat</th>'+people.map(x=>'<th>'+esc(x)+'</th>').join('')+'<th>Gesamt</th></tr></thead><tbody>'+months.map(mon=>{const rows=cooks.filter(r=>monthOf(r.cooked_at)===mon);return '<tr><th><button type="button" data-month="'+mon+'">'+esc(monthLabel(mon))+'</button></th>'+people.map(x=>'<td>'+rows.filter(r=>r.cooked_by===x).length+'</td>').join('')+'<td><b>'+rows.length+'</b></td></tr>'}).join('')+'<tr><th>Gesamt</th>'+people.map(x=>'<td><b>'+cooks.filter(r=>r.cooked_by===x).length+'</b></td>').join('')+'<td><b>'+cooks.length+'</b></td></tr></tbody></table></div>':'<p class="stat-empty">Noch keine Monatsdaten.</p>';
 }
