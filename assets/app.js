@@ -12,7 +12,7 @@ function esc(s=''){return String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt
 function n(v){return v==null||v===''?null:Number(v)}
 function fmt(v,d=1){const x=n(v);return x==null?'–':new Intl.NumberFormat('de-DE',{maximumFractionDigits:d}).format(x)}
 function initials(t){return (String(t).match(/\b\p{L}/gu)||['R']).slice(0,2).join('').toUpperCase()}
-function saveFavorites(){localStorage.setItem(FAVORITES_KEY,JSON.stringify([...favorites]))}
+function saveFavorites(){try{localStorage.setItem(FAVORITES_KEY,JSON.stringify([...favorites]))}catch(e){console.warn('Favoriten konnten nicht dauerhaft gespeichert werden',e)}}
 function toggleFavorite(id){favorites.has(id)?favorites.delete(id):favorites.add(id);saveFavorites();render();if(current?.id===id&&$('#recipeDialog').open)detail()}
 
 async function load(){
@@ -141,8 +141,7 @@ function render(){
   const favFilter=$('#favoriteFilter');
   if(favFilter){favFilter.classList.toggle('active',favoriteOnly);favFilter.innerHTML=(favoriteOnly?'★':'☆')+' <span>Favoriten</span>';favFilter.setAttribute('aria-pressed',String(favoriteOnly))}
   $('#recipeGrid').innerHTML=rows.map(card).join('');
-  $$('.recipe-card').forEach(c=>c.onclick=()=>openDetail(c.dataset.id));
-  $$('[data-favorite]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();toggleFavorite(b.dataset.favorite)});
+
   $('#emptyState').classList.toggle('hidden',rows.length>0);
   if(favoriteOnly&&rows.length===0){$('#emptyTitle').textContent='Noch keine Favoriten';$('#emptyText').textContent='Markiere ein Rezept mit dem Stern, dann erscheint es hier.'}
   else if(!recipes.length){$('#emptyTitle').textContent='Noch keine Rezepte';$('#emptyText').textContent='Sobald das erste Rezept gespeichert ist, erscheint es hier automatisch.'}
@@ -242,7 +241,13 @@ function detail(){
 }
 document.addEventListener('visibilitychange',()=>{if(cooking&&document.visibilityState==='visible')requestWakeLock()});
 
-$('#searchInput').oninput=render; $('#favoriteFilter').onclick=()=>{favoriteOnly=!favoriteOnly;render()}; ['maxCalories','minProtein','maxTime'].forEach(id=>$('#'+id).oninput=render); $('#sortSelect').onchange=render; $('#baseIngredient').onchange=render; $('#contributorSelect').onchange=e=>{contributor=e.target.value;render()}; $('#cuisineSelect').onchange=e=>{cuisine=e.target.value;render()}; $('#sourceSelect').onchange=e=>{sourceFilter=e.target.value;render()};
+$('#recipeGrid').addEventListener('click', e=>{
+  const star=e.target.closest('button[data-favorite]');
+  if(star){e.preventDefault();e.stopPropagation();toggleFavorite(star.dataset.favorite);return;}
+  const recipe=e.target.closest('.recipe-card[data-id]');
+  if(recipe)openDetail(recipe.dataset.id);
+});
+$('#searchInput').oninput=render; if($('#favoriteFilter'))$('#favoriteFilter').onclick=()=>{favoriteOnly=!favoriteOnly;render()}; ['maxCalories','minProtein','maxTime'].forEach(id=>$('#'+id).oninput=render); $('#sortSelect').onchange=render; $('#baseIngredient').onchange=render; $('#contributorSelect').onchange=e=>{contributor=e.target.value;render()}; $('#cuisineSelect').onchange=e=>{cuisine=e.target.value;render()}; $('#sourceSelect').onchange=e=>{sourceFilter=e.target.value;render()};
 $('#resetFilters').onclick=()=>{category='Alle';contributor='Alle';cuisine='Alle';sourceFilter='Alle';favoriteOnly=false;tags.clear();$('#baseIngredient').value='all';$('#searchInput').value='';$('#maxCalories').value='';$('#minProtein').value='';$('#maxTime').value='';$('#contributorSelect').value='Alle';$('#cuisineSelect').value='Alle';$('#sourceSelect').value='Alle';render()};
 $('#filterToggle').onclick=()=>$('#filters').classList.toggle('open');
 $('#randomBtn').onclick=()=>{const r=filter();if(r.length)openDetail(r[Math.floor(Math.random()*r.length)].id)};
