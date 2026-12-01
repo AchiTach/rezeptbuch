@@ -8,16 +8,35 @@ function chefScores(rows){
   scores.forEach((s,i)=>{if(s.count!==prev)place=i+1;prev=s.count;s.place=place});
   return scores;
 }
+function dishNickname(title){
+  const rules=[
+    [/kritharaki|yiouvetsi/i,'Kritharaki'],[/udon/i,'Udon'],[/mie.nudeln/i,'MieNudel'],[/fried rice|gebratener reis/i,'FriedRice'],
+    [/burrito/i,'Burrito'],[/choriatiki|bauernsalat/i,'Bauernsalat'],[/moussaka/i,'Moussaka'],[/butter chicken/i,'ButterChicken'],
+    [/tortellini/i,'Tortellini'],[/rigatoni/i,'Rigatoni'],[/spaghetti/i,'Spaghetti'],[/gnocchi/i,'Gnocchi'],
+    [/schupfnudel/i,'Schupfnudel'],[/käse.?spätzle/i,'Käsespätzle'],[/spätzle/i,'Spätzle'],[/maultasche/i,'Maultaschen'],
+    [/gyros/i,'Gyros'],[/souvlaki/i,'Souvlaki'],[/chili con carne/i,'ChiliConCarne'],[/chili sin carne/i,'ChiliSinCarne'],
+    [/chop suey/i,'ChopSuey'],[/curry/i,'Curry'],[/waffel/i,'Waffel'],[/smashed potatoes/i,'SmashedPotatoes'],
+    [/baked feta/i,'FetaPasta'],[/bolognese/i,'Bolo'],[/pasta|nudeln|nudelauflauf/i,'Pasta'],[/kartoffel/i,'Kartoffel'],
+    [/reis/i,'Reis'],[/hähnchen|huhn/i,'Hähnchen'],[/hackfleisch/i,'Hackfleisch'],[/auflauf/i,'Auflauf'],[/salat/i,'Salat']
+  ];
+  const matched=rules.find(([re])=>re.test(title));
+  if(matched)return matched[1];
+  const words=String(title).normalize('NFC').match(/[\p{L}\p{N}]+/gu)||[];
+  return words.filter(w=>!/^(mit|und|in|an|auf|der|die|das|nach|für|einfach|schnell|mit)$/i.test(w)).slice(0,2).map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join('').slice(0,26)||'Gerichte';
+}
 function chefTag(name,rows,allTime){
-  const scores=chefScores(rows),s=scores.find(x=>x.name===name);
-  if(!s||s.count===0)return allTime?'#HerdNochJungfräulich':'#HerdImUrlaub';
-  const tied=scores.filter(x=>x.count===s.count).length>1;
-  if(s.place===1)return allTime?(tied?'#GeteilterAllTimeThron':'#AllTimeKüchenLegende'):(tied?'#GeteilterKochthron':'#MonatsMVP');
-  if(s.place===2)return allTime?'#EwigerThronjäger':'#KochlöffelVerfolger';
-  return allTime?'#ComebackAmHerd':'#AufholjagdAmHerd';
+  const own=rows.filter(r=>r.cooked_by===name);
+  if(!own.length)return {tag:allTime?'#NochKeinSignatureDish':'#HeuteBleibtDieKücheKalt',detail:'Noch keine gekochten Gerichte'};
+  const ranked=rank(own);
+  const known=ranked.filter(r=>recipes.has(r.id));
+  if(!known.length)return {tag:'#GeheimrezeptCrew',detail:'Keine Rezeptnamen verfügbar'};
+  const top=known[0], tied=known.filter(r=>r.count===top.count);
+  const dish=dishNickname(top.title),score=chefScores(rows).find(s=>s.name===name);
+  const suffix=top.count>=5?'Dauerschleife':top.count>=3?'Suchti':top.count>=2?'Fanclub':score?.place===1?'Champion':'Crew';
+  return {tag:'#'+(allTime?'AllTime':'')+dish+suffix,detail:(tied.length>1?'Geteilter Favorit: ':'')+top.title+' · '+top.count+'×'};
 }
 function chefTags(name,period,month){
-  const tag=(label,value)=>'<span class="chef-tag"><span class="chef-tag-label">'+esc(label)+'</span> '+esc(value)+'</span>';
+  const tag=(label,value)=>'<span class="chef-tag" title="'+esc(value.detail)+'"><span class="chef-tag-label">'+esc(label)+'</span> '+esc(value.tag)+'<small class="chef-tag-label">'+esc(value.detail)+'</small></span>';
   return (month==='all'?'':tag(monthLabel(month),chefTag(name,period,false)))+tag('All-Time',chefTag(name,cooks,true));
 }
 let cooks=[], recipes=new Map();
