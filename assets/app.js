@@ -1,5 +1,8 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-let recipes=[], category='Alle', tags=new Set(), contributor='Alle', cuisine='Alle', sourceFilter='Alle', current=null, servings=1, cooking=false, wakeLock=null;
+let recipes=[], category='Alle', tags=new Set(), contributor='Alle', cuisine='Alle', sourceFilter='Alle', favoriteOnly=false, current=null, servings=1, cooking=false, wakeLock=null;
+const FAVORITES_KEY='rezeptbuch.favorites';
+let favorites=new Set();
+try{favorites=new Set(JSON.parse(localStorage.getItem(FAVORITES_KEY)||'[]'))}catch(_){favorites=new Set()}
 const cats=['Frühstück','Hauptspeise vegetarisch','Hauptspeise vegan','Hauptspeise Fleisch','Hauptspeise Fisch','Beilage & Salat','Suppe','Kuchen & Gebäck','Dessert','Snack','Saucen & Dips'];
 const CUISINE_TAGS=['Asiatisch','Chinesisch','Deutsch','Griechisch','Indisch','Italienisch','Koreanisch','Mexikanisch','Thai'];
 const SUPABASE_URL='https://gbdtasehhuhdlpyvsxzj.supabase.co';
@@ -9,6 +12,8 @@ function esc(s=''){return String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt
 function n(v){return v==null||v===''?null:Number(v)}
 function fmt(v,d=1){const x=n(v);return x==null?'–':new Intl.NumberFormat('de-DE',{maximumFractionDigits:d}).format(x)}
 function initials(t){return (String(t).match(/\b\p{L}/gu)||['R']).slice(0,2).join('').toUpperCase()}
+function saveFavorites(){localStorage.setItem(FAVORITES_KEY,JSON.stringify([...favorites]))}
+function toggleFavorite(id){favorites.has(id)?favorites.delete(id):favorites.add(id);saveFavorites();render();if(current?.id===id&&$('#recipeDialog').open)detail()}
 
 async function load(){
   const select=[
@@ -102,7 +107,7 @@ function filter(){
   const maxC=n($('#maxCalories').value), minP=n($('#minProtein').value), maxT=n($('#maxTime').value);
   let out=recipes.filter(r=>{
     const hay=[r.title,r.description,r.category,...(r.tags||[]),...(r.ingredients||[]).map(i=>i.ingredient)].join(' ').toLowerCase();
-    return (base==='all'||ingredientRole(r,base)!==null)&&(!q||hay.includes(q))&&(category==='Alle'||r.category===category)&&(contributor==='Alle'||r.addedBy===contributor)&&(cuisine==='Alle'||(r.tags||[]).includes(cuisine))&&(sourceFilter==='Alle'||r.sourceType===sourceFilter)&&[...tags].every(t=>(r.tags||[]).includes(t))&&(maxC==null||r.calories==null||r.calories<=maxC)&&(minP==null||r.proteinG==null||r.proteinG>=minP)&&(maxT==null||r.totalMinutes==null||r.totalMinutes<=maxT);
+    return (base==='all'||ingredientRole(r,base)!==null)&&(!favoriteOnly||favorites.has(r.id))&&(!q||hay.includes(q))&&(category==='Alle'||r.category===category)&&(contributor==='Alle'||r.addedBy===contributor)&&(cuisine==='Alle'||(r.tags||[]).includes(cuisine))&&(sourceFilter==='Alle'||r.sourceType===sourceFilter)&&[...tags].every(t=>(r.tags||[]).includes(t))&&(maxC==null||r.calories==null||r.calories<=maxC)&&(minP==null||r.proteinG==null||r.proteinG>=minP)&&(maxT==null||r.totalMinutes==null||r.totalMinutes<=maxT);
   });
   const s=$('#sortSelect').value;
   out.sort((a,b)=>s==='az'?a.title.localeCompare(b.title,'de'):s==='za'?b.title.localeCompare(a.title,'de'):s==='protein'?(b.proteinG||-1)-(a.proteinG||-1):s==='calories'?(a.calories??Infinity)-(b.calories??Infinity):s==='time'?(a.totalMinutes??Infinity)-(b.totalMinutes??Infinity):s==='cooked'?(b.cookCount||0)-(a.cookCount||0)||new Date(b.lastCookedAt||0)-new Date(a.lastCookedAt||0):s==='leastcooked'?(a.cookCount||0)-(b.cookCount||0)||new Date(a.lastCookedAt||0)-new Date(b.lastCookedAt||0):s==='recentlycooked'?new Date(b.lastCookedAt||0)-new Date(a.lastCookedAt||0):s==='longago'?(a.lastCookedAt?1:0)-(b.lastCookedAt?1:0)||(a.lastCookedAt&&b.lastCookedAt?new Date(a.lastCookedAt)-new Date(b.lastCookedAt):0):new Date(b.createdAt||0)-new Date(a.createdAt||0));
@@ -131,18 +136,23 @@ function render(){
   $('#tagChips').innerHTML=allTags().map(t=>'<button class="chip '+(tags.has(t)?'active':'')+'" data-t="'+esc(t)+'">#'+esc(t)+'</button>').join('');
   $$('#tagChips [data-t]').forEach(b=>b.onclick=()=>{tags.has(b.dataset.t)?tags.delete(b.dataset.t):tags.add(b.dataset.t);render()});
   const rows=filter();
-  $('#resultTitle').textContent=category==='Alle'?'Alle Rezepte':category;
+  $('#resultTitle').textContent=favoriteOnly?'Favoriten':(category==='Alle'?'Alle Rezepte':category);
   $('#resultMeta').textContent=rows.length+' von '+recipes.length+' Rezepten';
+  const favFilter=$('#favoriteFilter');
+  if(favFilter){favFilter.classList.toggle('active',favoriteOnly);favFilter.innerHTML=(favoriteOnly?'★':'☆')+' <span>Favoriten</span>';favFilter.setAttribute('aria-pressed',String(favoriteOnly))}
   $('#recipeGrid').innerHTML=rows.map(card).join('');
-  $$('.recipe-card').forEach(c=>c.onclick=()=>openDetail(c.dataset.id));
+  $('.recipe-card').forEach(c=>c.onclick=()=>openDetail(c.dataset.id));
+  $('[data-favorite]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();toggleFavorite(b.dataset.favorite)});
   $('#emptyState').classList.toggle('hidden',rows.length>0);
-  if(!recipes.length){$('#emptyTitle').textContent='Noch keine Rezepte';$('#emptyText').textContent='Sobald das erste Rezept gespeichert ist, erscheint es hier automatisch.'}
+  if(favoriteOnly&&rows.length===0){$('#emptyTitle').textContent='Noch keine Favoriten';$('#emptyText').textContent='Markiere ein Rezept mit dem Stern, dann erscheint es hier.'}
+  else if(!recipes.length){$('#emptyTitle').textContent='Noch keine Rezepte';$('#emptyText').textContent='Sobald das erste Rezept gespeichert ist, erscheint es hier automatisch.'}
 }
 function card(r){
   const img=r.imageUrl?'<img src="'+esc(r.imageUrl)+'" alt="'+esc(r.title)+'">':'<div class="placeholder">'+esc(initials(r.title))+'</div>';
   const cooked='<div class="cook-meta"><span class="cook-count-badge">🍳 '+(r.cookCount||0)+'× gekocht</span><span>'+(r.lastCookedAt?'zuletzt '+new Intl.DateTimeFormat('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(r.lastCookedAt)):'noch nie gekocht')+'</span><div class="cook-by">'+cookBreakdown(r)+'</div></div>';
   const added=r.addedBy?'<div class="added-by">Hinzugefügt von <b>'+esc(r.addedBy)+'</b></div>':'';
-  return '<article class="recipe-card" data-id="'+esc(r.id)+'"><div class="media">'+img+'<span>'+esc(r.category||'')+'</span></div><div class="body"><small>'+(r.totalMinutes?fmt(r.totalMinutes,0)+' Min.':'')+'</small><h3>'+esc(r.title)+'</h3><p>'+esc(r.description||'')+'</p>'+added+cooked+'<div class="stats"><b>'+fmt(r.calories,0)+'<small>kcal</small></b><b>'+(r.proteinG==null?'–':fmt(r.proteinG)+' g')+'<small>Protein</small></b><b>'+fmt(r.servings,1)+'<small>Portionen</small></b></div><div class="tags">'+(r.tags||[]).slice(0,3).map(t=>'<i>#'+esc(t)+'</i>').join('')+'</div></div></article>';
+  const fav=favorites.has(r.id);
+  return '<article class="recipe-card" data-id="'+esc(r.id)+'"><div class="media">'+img+'<span>'+esc(r.category||'')+'</span><button class="favorite-btn '+(fav?'active':'')+'" data-favorite="'+esc(r.id)+'" type="button" aria-label="'+(fav?'Aus Favoriten entfernen':'Als Favorit markieren')+'" title="'+(fav?'Aus Favoriten entfernen':'Als Favorit markieren')+'">'+(fav?'★':'☆')+'</button></div><div class="body"><small>'+(r.totalMinutes?fmt(r.totalMinutes,0)+' Min.':'')+'</small><h3>'+esc(r.title)+'</h3><p>'+esc(r.description||'')+'</p>'+added+cooked+'<div class="stats"><b>'+fmt(r.calories,0)+'<small>kcal</small></b><b>'+(r.proteinG==null?'–':fmt(r.proteinG)+' g')+'<small>Protein</small></b><b>'+fmt(r.servings,1)+'<small>Portionen</small></b></div><div class="tags">'+(r.tags||[]).slice(0,3).map(t=>'<i>#'+esc(t)+'</i>').join('')+'</div></div></article>';
 }
 function openDetail(id){
   const r=recipes.find(x=>x.id===id); if(!r)return; current=r; servings=r.servings||1; cooking=false; detail(); $('#recipeDialog').showModal();
@@ -232,8 +242,8 @@ function detail(){
 }
 document.addEventListener('visibilitychange',()=>{if(cooking&&document.visibilityState==='visible')requestWakeLock()});
 
-$('#searchInput').oninput=render; ['maxCalories','minProtein','maxTime'].forEach(id=>$('#'+id).oninput=render); $('#sortSelect').onchange=render; $('#baseIngredient').onchange=render; $('#contributorSelect').onchange=e=>{contributor=e.target.value;render()}; $('#cuisineSelect').onchange=e=>{cuisine=e.target.value;render()}; $('#sourceSelect').onchange=e=>{sourceFilter=e.target.value;render()};
-$('#resetFilters').onclick=()=>{category='Alle';contributor='Alle';cuisine='Alle';sourceFilter='Alle';tags.clear();$('#baseIngredient').value='all';$('#searchInput').value='';$('#maxCalories').value='';$('#minProtein').value='';$('#maxTime').value='';$('#contributorSelect').value='Alle';$('#cuisineSelect').value='Alle';$('#sourceSelect').value='Alle';render()};
+$('#searchInput').oninput=render; $('#favoriteFilter').onclick=()=>{favoriteOnly=!favoriteOnly;render()}; ['maxCalories','minProtein','maxTime'].forEach(id=>$('#'+id).oninput=render); $('#sortSelect').onchange=render; $('#baseIngredient').onchange=render; $('#contributorSelect').onchange=e=>{contributor=e.target.value;render()}; $('#cuisineSelect').onchange=e=>{cuisine=e.target.value;render()}; $('#sourceSelect').onchange=e=>{sourceFilter=e.target.value;render()};
+$('#resetFilters').onclick=()=>{category='Alle';contributor='Alle';cuisine='Alle';sourceFilter='Alle';favoriteOnly=false;tags.clear();$('#baseIngredient').value='all';$('#searchInput').value='';$('#maxCalories').value='';$('#minProtein').value='';$('#maxTime').value='';$('#contributorSelect').value='Alle';$('#cuisineSelect').value='Alle';$('#sourceSelect').value='Alle';render()};
 $('#filterToggle').onclick=()=>$('#filters').classList.toggle('open');
 $('#randomBtn').onclick=()=>{const r=filter();if(r.length)openDetail(r[Math.floor(Math.random()*r.length)].id)};
 [...document.querySelectorAll('[data-close-dialog]')].forEach(b=>b.onclick=async()=>{cooking=false;await releaseWakeLock();$('#recipeDialog').close()});
