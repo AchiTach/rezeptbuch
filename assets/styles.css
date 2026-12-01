@@ -35,3 +35,13 @@
 .cook-by.detail{font-size:.95rem}
 .cook-person-label{display:flex;flex-direction:column;gap:.4rem;font-weight:700;margin:.8rem 0}
 .cook-person-label select{width:100%;padding:.8rem;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:inherit;font:inherit}
+
+
+/* Favoriten */
+.favorite-filter-btn{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:14px;padding:10px 14px;cursor:pointer;font-weight:700;white-space:nowrap}
+.favorite-filter-btn.active{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.favorite-btn{position:absolute;right:12px;top:12px;width:42px;height:42px;border:1px solid rgba(0,0,0,.08);border-radius:50%;background:var(--surface);color:var(--warm);display:grid;place-items:center;font-size:1.55rem;line-height:1;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.12);z-index:2}
+.favorite-btn:hover{transform:scale(1.05)}
+.favorite-btn.active{background:#fff4c2;color:#8a6500;border-color:#e8cf6a}
+:root[data-theme="dark"] .favorite-btn.active{background:#4b4120;color:#ffd85c;border-color:#7a6828}
+@media(max-width:640px){.search-row{grid-template-columns:1fr auto auto}.favorite-filter-btn{padding:10px 12px}.favorite-filter-btn span{display:none}}
