@@ -1,5 +1,6 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 let recipes=[], category='Alle', tags=new Set(), contributor='Alle', cuisine='Alle', sourceFilter='Alle', favoriteOnly=false, current=null, servings=1, cooking=false, wakeLock=null;
+let cookPerson='', cookSaving=false;
 const FAVORITES_KEY='rezeptbuch.favorites';
 let favorites=new Set();
 try{favorites=new Set(JSON.parse(localStorage.getItem(FAVORITES_KEY)||'[]'))}catch(_){favorites=new Set()}
@@ -154,7 +155,7 @@ function card(r){
   return '<article class="recipe-card" data-id="'+esc(r.id)+'"><div class="media">'+img+'<span>'+esc(r.category||'')+'</span><button class="favorite-btn '+(fav?'active':'')+'" data-favorite="'+esc(r.id)+'" type="button" aria-label="'+(fav?'Aus Favoriten entfernen':'Als Favorit markieren')+'" title="'+(fav?'Aus Favoriten entfernen':'Als Favorit markieren')+'">'+(fav?'★':'☆')+'</button></div><div class="body"><small>'+(r.totalMinutes?fmt(r.totalMinutes,0)+' Min.':'')+'</small><h3>'+esc(r.title)+'</h3><p>'+esc(r.description||'')+'</p>'+added+cooked+'<div class="stats"><b>'+fmt(r.calories,0)+'<small>kcal</small></b><b>'+(r.proteinG==null?'–':fmt(r.proteinG)+' g')+'<small>Protein</small></b><b>'+fmt(r.servings,1)+'<small>Portionen</small></b></div><div class="tags">'+(r.tags||[]).slice(0,3).map(t=>'<i>#'+esc(t)+'</i>').join('')+'</div></div></article>';
 }
 function openDetail(id){
-  const r=recipes.find(x=>x.id===id); if(!r)return; current=r; servings=r.servings||1; cooking=false; detail(); $('#recipeDialog').showModal();
+  const r=recipes.find(x=>x.id===id); if(!r)return; current=r; servings=r.servings||1; cooking=false; cookPerson=''; detail(); $('#recipeDialog').showModal();
 }
 
 function cookBreakdown(r){
@@ -185,44 +186,57 @@ async function releaseWakeLock(){
   wakeLock=null;
 }
 async function startCooking(){
+  if(cookSaving)return;
+  cookPerson='';
   cooking=true;
   detail();
   await requestWakeLock();
 }
-async function cancelCooking(){
-  cooking=false;
-  await releaseWakeLock();
-  detail();
-}
-async function finishCooking(){
-  const btn=$('#finishCooking');
-  const msg=$('#cookMessage');
-  const person=$('#cookPerson')?.value||'';
-  if(!person){if(msg)msg.textContent='Bitte zuerst Achi, Maria oder Christos auswählen.';return;}
-  if(btn)btn.disabled=true;
-  if(msg)msg.textContent='Wird gespeichert …';
-  try{
-    const res=await fetch(SUPABASE_URL+'/rest/v1/recipe_cooks',{
-      method:'POST',
-      headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},
-      body:JSON.stringify([{recipe_id:current.id,cooked_by:person}])
-    });
-    if(!res.ok)throw new Error('Supabase '+res.status);
-    current.cookCount=(current.cookCount||0)+1;
-    current.lastCookedAt=new Date().toISOString();
-    current.cookBy=current.cookBy||{Achi:0,Maria:0,Christos:0,Unbekannt:0};
-    current.cookBy[person]=(current.cookBy[person]||0)+1;
-    cooking=false;
-    await releaseWakeLock();
-    detail();
-    render();
-    const done=$('#cookMessage');
-    if(done)done.textContent='Gespeichert – guten Appetit!';
-  }catch(e){
-    if(btn)btn.disabled=false;
-    if(msg)msg.textContent='Konnte noch nicht gespeichert werden. Bitte erneut versuchen.';
+async function endCooking({closeDialog=false,requirePerson=false}={}){
+  if(cookSaving)return;
+  const person=$('#cookPerson')?.value||cookPerson;
+  const recipe=current,msg=$('#cookMessage');
+  if(cooking&&requirePerson&&!person){
+    if(msg)msg.textContent='Bitte zuerst Achi, Maria oder Christos auswählen.';
+    return;
   }
+  cookSaving=true;
+  const controls=[...$$('[data-close-dialog]'),$('#cookPerson'),$('#finishCooking'),$('#cancelCooking')].filter(Boolean);
+  controls.forEach(b=>b.disabled=true);
+  let saved=false;
+  try{
+    if(cooking&&recipe&&person){
+      if(msg)msg.textContent='Wird gespeichert …';
+      const res=await fetch(SUPABASE_URL+'/rest/v1/recipe_cooks',{
+        method:'POST',
+        headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},
+        body:JSON.stringify([{recipe_id:recipe.id,cooked_by:person}])
+      });
+      if(!res.ok)throw new Error('Supabase '+res.status);
+      recipe.cookCount=(recipe.cookCount||0)+1;
+      recipe.lastCookedAt=new Date().toISOString();
+      recipe.cookBy=recipe.cookBy||{Achi:0,Maria:0,Christos:0,Unbekannt:0};
+      recipe.cookBy[person]=(recipe.cookBy[person]||0)+1;
+      saved=true;
+    }
+  }catch(e){
+    if(msg)msg.textContent='Kochvorgang konnte nicht gespeichert werden. Bitte erneut versuchen.';
+    controls.forEach(b=>b.disabled=false);cookSaving=false;
+    return;
+  }
+  cooking=false;
+  cookPerson='';
+  try{
+    await releaseWakeLock();
+    if(closeDialog){$('#recipeDialog').close();if(saved)render();}
+    else{
+      detail();
+      if(saved){render();const done=$('#cookMessage');if(done)done.textContent='Gespeichert – guten Appetit!';}
+    }
+  }finally{controls.forEach(b=>b.disabled=false);cookSaving=false;}
 }
+function cancelCooking(){return endCooking()}
+function finishCooking(){return endCooking({requirePerson:true})}
 function detail(){
   const r=current, factor=servings/(r.servings||1);
   $('#recipeDialog').classList.toggle('cooking',cooking);
@@ -231,10 +245,11 @@ function detail(){
   const addedInfo=r.addedBy?'<div class="detail-added">Hinzugefügt von <b>'+esc(r.addedBy)+'</b></div>':'';
   const cookInfo='<div class="cook-history"><b class="cook-count-large">🍳 '+(r.cookCount||0)+'× gekocht</b><span>'+cookedLabel(r)+'</span><div class="cook-by detail">'+cookBreakdown(r)+'</div></div>';
   const cookActions=cooking
-    ?'<div class="cook-panel"><div><strong>Kochmodus aktiv</strong><span id="wakeStatus">Bildschirm-Wachhalten wird aktiviert …</span></div><label class="cook-person-label">Wer hat gekocht?<select id="cookPerson"><option value="">Bitte auswählen</option><option value="Achi">Achi</option><option value="Maria">Maria</option><option value="Christos">Christos</option></select></label><div class="cook-actions"><button id="cancelCooking" class="secondary-btn" type="button">Kochmodus beenden</button><button id="finishCooking" class="primary-btn" type="button">✓ Fertig gekocht</button></div><small id="cookMessage"></small></div>'
+    ?'<div class="cook-panel"><div><strong>Kochmodus aktiv</strong><span id="wakeStatus">Bildschirm-Wachhalten wird aktiviert …</span><span>Mit ausgewählter Person wird der Kochvorgang beim Schließen automatisch gespeichert.</span></div><label class="cook-person-label">Wer hat gekocht?<select id="cookPerson"><option value="">Bitte auswählen</option><option value="Achi">Achi</option><option value="Maria">Maria</option><option value="Christos">Christos</option></select></label><div class="cook-actions"><button id="cancelCooking" class="secondary-btn" type="button">Kochmodus beenden</button><button id="finishCooking" class="primary-btn" type="button">✓ Fertig gekocht</button></div><small id="cookMessage"></small></div>'
     :'<div class="cook-panel start"><div><strong>Bereit zum Kochen?</strong><span>Im Kochmodus bleibt der Bildschirm auf unterstützten Geräten an.</span></div><button id="startCooking" class="cook-btn" type="button">🍳 Kochen starten</button><small id="cookMessage"></small></div>';
   $('#recipeDetail').innerHTML='<div class="detailHead"><h2>'+esc(r.title)+'</h2><p>'+esc(r.description||'')+'</p>'+addedInfo+'</div><div class="detailBody">'+cookInfo+cookActions+'<div class="macro"><span><b>'+fmt(r.calories,0)+'</b> kcal</span><span><b>'+fmt(r.proteinG)+'</b> g Protein</span><span><b>'+fmt(r.carbsG)+'</b> g KH</span><span><b>'+fmt(r.fatG)+'</b> g Fett</span></div><div class="serv"><button data-s="-">−</button><strong>'+fmt(servings,2)+' Portionen</strong><button data-s="+">+</button></div><div class="cols"><section><h3>Zutaten</h3><ul class="ingredients">'+ing+'</ul></section><section><h3>Zubereitung</h3><ol class="'+(cooking?'cook-steps':'')+'">'+steps+'</ol></section></div>'+(r.sourceUrl?'<a class="source" href="'+esc(r.sourceUrl)+'" target="_blank" rel="noopener">Originalquelle öffnen ↗</a>':'')+'</div>';
   [...document.querySelectorAll('[data-s]')].forEach(b=>b.onclick=()=>{servings=Math.max(.25,servings+(b.dataset.s==='+'?1:-1));detail();if(cooking)requestWakeLock()});
+  const personSelect=$('#cookPerson');if(personSelect){personSelect.value=cookPerson;personSelect.onchange=()=>{cookPerson=personSelect.value;};}
   const start=$('#startCooking');if(start)start.onclick=startCooking;
   const cancel=$('#cancelCooking');if(cancel)cancel.onclick=cancelCooking;
   const finish=$('#finishCooking');if(finish)finish.onclick=finishCooking;
@@ -251,8 +266,9 @@ $('#searchInput').oninput=render; if($('#favoriteFilter'))$('#favoriteFilter').o
 $('#resetFilters').onclick=()=>{category='Alle';contributor='Alle';cuisine='Alle';sourceFilter='Alle';favoriteOnly=false;tags.clear();$('#baseIngredient').value='all';$('#searchInput').value='';$('#maxCalories').value='';$('#minProtein').value='';$('#maxTime').value='';$('#contributorSelect').value='Alle';$('#cuisineSelect').value='Alle';$('#sourceSelect').value='Alle';render()};
 $('#filterToggle').onclick=()=>$('#filters').classList.toggle('open');
 $('#randomBtn').onclick=()=>{const r=filter();if(r.length)openDetail(r[Math.floor(Math.random()*r.length)].id)};
-[...document.querySelectorAll('[data-close-dialog]')].forEach(b=>b.onclick=async()=>{cooking=false;await releaseWakeLock();$('#recipeDialog').close()});
-$('#recipeDialog').addEventListener('close',()=>{cooking=false;releaseWakeLock()});
+[...document.querySelectorAll('[data-close-dialog]')].forEach(b=>b.onclick=()=>endCooking({closeDialog:true}));
+$('#recipeDialog').addEventListener('cancel',e=>{e.preventDefault();endCooking({closeDialog:true})});
+$('#recipeDialog').addEventListener('close',()=>{cooking=false;cookPerson='';releaseWakeLock()});
 $('#retryBtn').onclick=load;
 const th=localStorage.getItem('rezeptbuch.theme')||'light';document.documentElement.dataset.theme=th;$('#themeToggle').textContent=th==='dark'?'☀':'☾';
 $('#themeToggle').onclick=()=>{const x=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=x;localStorage.setItem('rezeptbuch.theme',x);$('#themeToggle').textContent=x==='dark'?'☀':'☾'};
