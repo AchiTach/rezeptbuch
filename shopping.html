@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Einkaufsliste – Rezeptbuch</title><link rel="stylesheet" href="assets/styles.css?v=20261201-1715"><link rel="stylesheet" href="assets/statistics.css?v=3"><link rel="stylesheet" href="assets/shopping.css?v=1"></head>
+<body><header class="site-header"><a class="brand" href="index.html"><span class="brand-mark">R</span><span class="brand-copy"><strong>Rezeptbuch</strong><small>Einkaufsliste</small></span></a><button id="themeToggle" class="icon-btn" type="button" aria-label="Darstellung wechseln">☾</button></header>
+<nav class="page-tabs shell" aria-label="Seiten"><a href="index.html">🍽 Rezepte</a><a href="statistics.html">📊 Statistiken</a><a href="shopping.html" aria-current="page">🛒 Einkaufsliste</a></nav>
+<main class="shell shopping">
+  <div class="shop-head"><h1>Einkaufsliste</h1><span id="remaining" role="status"></span></div>
+  <form id="itemForm">
+    <label>Artikel<input id="itemName" autocomplete="off" aria-controls="suggestions" placeholder="z. B. Bananen" required maxlength="120" pattern=".*\S.*"></label>
+    <label>Menge <small>(optional)</small><input id="itemQty" placeholder="z. B. 3 oder 1,5 kg" maxlength="50"></label>
+    <label>Liste<select id="target"><option value="soon">Nächster Einkauf</option><option value="later">Bei Gelegenheit</option></select></label>
+    <button class="shop-btn">+ Hinzufügen</button>
+  </form>
+  <div id="suggestions" aria-label="Artikelvorschläge" role="group" hidden></div>
+  <div class="shop-tools"><a href="index.html">+ Rezept auswählen</a><span id="feedback" role="status"></span></div>
+  <nav class="shop-jump" aria-label="Einkaufslisten"><a href="#soon">Nächster Einkauf <b id="soonCount"></b></a><a href="#later">Bei Gelegenheit <b id="laterCount"></b></a></nav>
+  <div id="groups"><section id="soon"></section><section id="later"></section></div>
+  <section id="history"></section>
+  <p class="muted">Deine Liste wird nur in diesem Browser gespeichert.</p>
+</main>
+<script src="assets/shopping.js?v=1"></script>
+</body></html>

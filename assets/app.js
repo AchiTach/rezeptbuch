@@ -77,6 +77,7 @@ async function load(){
       lastCookedAt:(cookMap.get(r.id)?.dates||[]).filter(Boolean).sort().slice(-1)[0]||null,
       cookBy:cookMap.get(r.id)?.by||{Achi:0,Maria:0,Christos:0,Unbekannt:0}
     }));
+    shopping.rememberIngredients(recipes);
     $('#errorState').classList.add('hidden');
   }catch(e){
     try{
@@ -249,6 +250,39 @@ function detail(){
     :'<div class="cook-panel start"><div><strong>Bereit zum Kochen?</strong><span>Im Kochmodus bleibt der Bildschirm auf unterstützten Geräten an.</span></div><button id="startCooking" class="cook-btn" type="button">🍳 Kochen starten</button><small id="cookMessage"></small></div>';
   $('#recipeDetail').innerHTML='<div class="detailHead"><h2>'+esc(r.title)+'</h2><p>'+esc(r.description||'')+'</p>'+addedInfo+'</div><div class="detailBody">'+cookInfo+cookActions+'<div class="macro"><span><b>'+fmt(r.calories,0)+'</b> kcal</span><span><b>'+fmt(r.proteinG)+'</b> g Protein</span><span><b>'+fmt(r.carbsG)+'</b> g KH</span><span><b>'+fmt(r.fatG)+'</b> g Fett</span></div><div class="serv"><button data-s="-">−</button><strong>'+fmt(servings,2)+' Portionen</strong><button data-s="+">+</button></div><div class="cols"><section><h3>Zutaten</h3><ul class="ingredients">'+ing+'</ul></section><section><h3>Zubereitung</h3><ol class="'+(cooking?'cook-steps':'')+'">'+steps+'</ol></section></div>'+(r.sourceUrl?'<a class="source" href="'+esc(r.sourceUrl)+'" target="_blank" rel="noopener">Originalquelle öffnen ↗</a>':'')+'</div>';
   [...document.querySelectorAll('[data-s]')].forEach(b=>b.onclick=()=>{servings=Math.max(.25,servings+(b.dataset.s==='+'?1:-1));detail();if(cooking)requestWakeLock()});
+  if(!cooking && r.ingredients?.length){
+    const box=document.createElement('div');
+    box.className='shop-action';
+    const target=document.createElement('select');
+    target.setAttribute('aria-label','Einkaufsliste auswählen');
+    target.add(new Option('Nächster Einkauf','soon'));
+    target.add(new Option('Bei Gelegenheit','later'));
+    target.value=r.shoppingTarget || 'soon';
+    target.onchange=()=>{
+      r.shoppingTarget=target.value;
+      btn.disabled=false;
+      btn.textContent='＋ Zur Einkaufsliste';
+    };
+    const btn=document.createElement('button');
+    btn.className='shop-btn';
+    btn.textContent='＋ Zur Einkaufsliste';
+    const link=document.createElement('a');
+    link.href='shopping.html';
+    link.textContent='Liste öffnen →';
+    btn.onclick=()=>{
+      const items=r.ingredients.map(i=>({
+        name:i.ingredient, note:i.note,
+        qty:[n(i.amount)==null?i.amountText:fmt(n(i.amount)*factor,2),i.unit].filter(Boolean).join(' '),
+        bought:0
+      }));
+      if(shopping.add(r.id,r.title,fmt(servings,2),items,target.value)){
+        btn.textContent='✓ Hinzugefügt';
+        btn.disabled=true;
+      }
+    };
+    box.append(target,btn,link);
+    $('#recipeDetail .serv').after(box);
+  }
   const personSelect=$('#cookPerson');if(personSelect){personSelect.value=cookPerson;personSelect.onchange=()=>{cookPerson=personSelect.value;};}
   const start=$('#startCooking');if(start)start.onclick=startCooking;
   const cancel=$('#cancelCooking');if(cancel)cancel.onclick=cancelCooking;
