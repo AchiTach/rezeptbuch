@@ -13,11 +13,12 @@ const shopping = (() => {
   const names = {soon:'Nächster Einkauf', later:'Bei Gelegenheit'};
   function save(list, message) {
     try {
-      localStorage.setItem(key,JSON.stringify(list));
+      localStorage.setItem(key,JSON.stringify(list.map(i=>i.uid ? i : {...i,uid:crypto.randomUUID()})));
     } catch {
       alert('Speichern fehlgeschlagen. Bitte prüfe den Browserspeicher.');
       return false;
     }
+    listSync.changed();
     if (root) {
       render();
       byId('feedback').textContent = message || '';
@@ -38,6 +39,7 @@ const shopping = (() => {
     const labels = recipes.flatMap(r => r.ingredients.map(i => i.ingredient)).filter(Boolean);
     try { localStorage.setItem(catalogKey, JSON.stringify([...new Set(labels)])); } catch {}
   }
+  listSync.init(read,root ? render : null);
   if (!root) return {add,rememberIngredients};
 
   const theme = document.documentElement.dataset;
